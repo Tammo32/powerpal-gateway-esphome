@@ -1,0 +1,109 @@
+substitutions:
+  # Your Powerpal's Bluetooth MAC address (see the README for how to find it).
+  powerpal_mac: "00:00:00:00:00:00"
+  # The 6-digit pairing code shown in the Powerpal app.
+  powerpal_pairing_code: "123456"
+  # Your meter's pulse rate, printed on the meter as imp/kWh. 1000 is the most common.
+  pulses_per_kwh: "1000"
+
+esphome:
+  name: powerpal-gateway
+  friendly_name: Powerpal Gateway
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret powerpal_api_key
+  # ESPHome 2026.10+: the device also dials Home Assistant itself, so it
+  # reconnects even if its IP address changes (needs the encryption key).
+  outgoing_connection:
+
+ota:
+  - platform: esphome
+    password: !secret powerpal_ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Powerpal Gateway"
+    password: !secret ap_password
+
+captive_portal:
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [ powerpal_ble ]
+
+time:
+  - platform: homeassistant
+    id: homeassistant_time
+
+esp32_ble_tracker:
+
+ble_client:
+  - mac_address: ${powerpal_mac}
+    id: powerpal
+
+sensor:
+  - platform: powerpal_ble
+    ble_client_id: powerpal
+    power:
+      name: "Powerpal Power"
+      id: powerpal_power
+      filters:
+        - sliding_window_moving_average:
+            window_size: 5
+            send_every: 1
+    daily_energy:
+      name: "Powerpal Daily Energy"
+      id: powerpal_daily_energy
+    energy:
+      name: "Powerpal Total Energy"
+      id: powerpal_total_energy
+    battery_level:
+      name: "Powerpal Battery"
+    pairing_code: ${powerpal_pairing_code}
+    notification_interval: 1
+    pulses_per_kwh: ${pulses_per_kwh}
+    time_id: homeassistant_time
+
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s
+
+switch:
+  - platform: ble_client
+    ble_client_id: powerpal
+    name: "Powerpal BLE Connection"
+    id: powerpal_connection
+    icon: "mdi:bluetooth-connect"
+
+  - platform: restart
+    name: "Restart"
+    icon: "mdi:restart"
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+    ssid:
+      name: "Connected SSID"
+    mac_address:
+      name: "Mac Address"
+
+  - platform: version
+    name: "ESPHome Version"
